@@ -1,0 +1,41 @@
+name: pitch-video
+on: [workflow_dispatch, push]
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render pitch video
+        run: |
+          pip install -q pillow
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null
+          python3 - << 'PY'
+          from PIL import Image, ImageDraw, ImageFont
+          slides=[
+          ('Agent Privacy Lens','BNB Chain Privacy Hackathon\nAnomaPay track'),
+          ('The problem','AI agents leak metadata when they pay:\nreused wallets, memos, round amounts,\nfixed timing.'),
+          ('Demo: public route','Payroll agent on a public route\nscores 100/100 leaked.'),
+          ('Shield it','Switch to an AnomaPay-style shielded route,\nrotate wallets, keep memos off-chain:\nscore drops, public view hides\namount, recipient and memo.'),
+          ('Selective disclosure','Salted SHA-256 receipt commitment.\nAn auditor can verify later -\nthe public learns nothing.'),
+          ('Try it','jkislew.github.io/agent-privacy-lens-bnb\ngithub.com/jkislew/agent-privacy-lens-bnb')]
+          B='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+          R='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+          for i,(t,b) in enumerate(slides):
+              im=Image.new('RGB',(1280,720),(11,14,17)); d=ImageDraw.Draw(im)
+              d.rectangle([0,0,1280,14],fill=(240,185,11))
+              d.text((80,120),t,font=ImageFont.truetype(B,64),fill=(240,185,11))
+              d.multiline_text((80,260),b,font=ImageFont.truetype(R,42),fill=(234,236,239),spacing=14)
+              d.text((80,640),'Agent Privacy Lens',font=ImageFont.truetype(R,28),fill=(132,142,156))
+              im.save(f'slide{i}.png')
+          PY
+          for i in 0 1 2 3 4 5; do echo "file 'slide$i.png'" >> list.txt; echo 'duration 8' >> list.txt; done
+          echo "file 'slide5.png'" >> list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -f lavfi -i anullsrc=r=44100:cl=stereo -vf fps=30,format=yuv420p -c:v libx264 -c:a aac -shortest pitch.mp4
+          ls -lh pitch.mp4
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create pitch-v1 pitch.mp4 --title 'Agent Privacy Lens pitch video' --notes 'Video pitch for BNB Privacy Hackathon AnomaPay track' || gh release upload pitch-v1 pitch.mp4 --clobber
